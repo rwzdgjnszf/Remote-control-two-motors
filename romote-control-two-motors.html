@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>双电机控制系统</title>
+
+<!-- MQTT 浏览器客户端库 -->
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+<style>
+body{
+    margin:0;
+    font-family:Arial;
+    background:#f2f4f8;
+}
+
+.card{
+    width:360px;
+    margin:60px auto;
+    background:white;
+    border-radius:15px;
+    box-shadow:0 5px 20px rgba(0,0,0,0.15);
+    padding:30px;
+    text-align:center;
+}
+
+h1{
+    margin-bottom:30px;
+    font-size:30px;
+}
+
+input{
+    width:260px;
+    height:45px;
+    font-size:18px;
+    margin:10px;
+    border-radius:8px;
+    border:1px solid #ccc;
+    padding-left:10px;
+    outline:none;
+}
+
+.loginBtn{
+    width:270px;
+    height:50px;
+    font-size:22px;
+    border:none;
+    border-radius:10px;
+    background:#3498db;
+    color:white;
+    cursor:pointer;
+}
+
+.loginBtn:hover{
+    background:#2980b9;
+}
+
+#loginMsg{
+    color:red;
+    margin-top:15px;
+    font-size:18px;
+}
+
+#mainPage{
+    display:none;
+    text-align:center;
+}
+
+#status{
+    margin:20px;
+    font-size:22px;
+}
+
+#telemetry{
+    margin:10px auto 20px;
+    font-size:16px;
+    color:#333;
+    line-height:1.8;
+}
+
+button{
+    width:180px;
+    height:70px;
+    font-size:24px;
+    margin:15px;
+    border:none;
+    border-radius:15px;
+    color:white;
+    cursor:pointer;
+}
+
+button:hover{
+    opacity:0.9;
+}
+
+.key3{ background:#e74c3c; }
+.key4{ background:#27ae60; }
+.key5{ background:#3498db; }
+.key7{ background:#f39c12; }
+</style>
+
+</head>
+
+<body>
+
+<!-- 登录界面（前端本地校验，账号密码在下方 USERNAME / PASSWORD） -->
+<div id="loginPage">
+  <div class="card">
+    <h1>双电机控制系统</h1>
+    <input id="username" placeholder="用户名">
+    <br>
+    <input id="password" type="password" placeholder="密码">
+    <br><br>
+    <button class="loginBtn" onclick="login()">登录</button>
+    <div id="loginMsg"></div>
+  </div>
+</div>
+
+<!-- 控制界面 -->
+<div id="mainPage">
+  <h1>双电机控制系统</h1>
+
+  <div id="status">连接中...</div>
+
+  <!-- 实时显示两路电机位置 / PWM -->
+  <div id="telemetry">A: -- mm　B: -- mm</div>
+
+  <button class="key3" onclick="sendCmd('KEY3')">停止</button>
+  <br>
+  <button class="key4" onclick="sendCmd('KEY4')">自动运行</button>
+  <br>
+  <button class="key5" onclick="sendCmd('KEY5')">正转</button>
+  <br>
+  <button class="key7" onclick="sendCmd('KEY7')">反转</button>
+</div>
+
+<script>
+// 网页本地登录校验（与 MQTT 账号无关）
+const USERNAME = "123";
+const PASSWORD  = "123";
+
+function login(){
+    let user = document.getElementById("username").value;
+    let pass = document.getElementById("password").value;
+
+    if (user === USERNAME && pass === PASSWORD){
+        document.getElementById("loginPage").style.display = "none";
+        document.getElementById("mainPage").style.display = "block";
+    } else {
+        document.getElementById("loginMsg").innerHTML = "用户名或密码错误！";
+    }
+}
+
+//================ MQTT 连接配置 =================
+const client = mqtt.connect(
+    'wss://k340989c.ala.cn-shenzhen.emqxsl.cn:8084/mqtt',
+    {
+        username: 'stone',
+        password: 'Stone123',
+        clean: true,
+        reconnectPeriod: 3000
+    }
+);
+
+// 指令主题（与固件 topic_cmd 一致）
+const TOPIC_CMD   = 'stone/motor/cmd';
+// 状态主题（与固件 topic_state 一致）
+const TOPIC_STATE = 'stone/motor/state';
+
+client.on('connect', () => {
+    document.getElementById('status').innerHTML = '🟢 MQTT已连接';
+    // 订阅 ESP32 上报的状态数据
+    client.subscribe(TOPIC_STATE);
+});
+
+client.on('reconnect', () => {
+    document.getElementById('status').innerHTML = '🟡 重连中';
+});
+
+client.on('error', () => {
+    document.getElementById('status').innerHTML = '🔴 连接失败';
+});
+
+// 接收并解析 ESP32 上报的状态 JSON，刷新两路位置显示
+client.on('message', (topic, payload) => {
+    try {
+        const data = JSON.parse(payload.toString());
+        const posA = (data.pos_a !== undefined) ? data.pos_a.toFixed(2) : '--';
+        const posB = (data.pos_b !== undefined) ? data.pos_b.toFixed(2) : '--';
+        document.getElementById('telemetry').innerHTML =
+            'A: ' + posA + ' mm　B: ' + posB + ' mm　状态: ' + (data.state || '--');
+    } catch (e) {
+        // 非 JSON 消息忽略
+    }
+});
+
+// 发送控制指令：KEY3 停止 / KEY4 自动 / KEY5 正转 / KEY7 反转
+function sendCmd(cmd){
+    client.publish(TOPIC_CMD, cmd);
+}
+</script>
+
+</body>
+
+</html>
+<!-- （注：内容由AI生成） -->
